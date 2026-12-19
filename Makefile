@@ -1,7 +1,9 @@
-.PHONY: lint test sha256 release publish brew
+.PHONY: lint test test-deploy sha256 release publish brew deploy
 
 VERSION ?= $(shell git describe --tags --abbrev=0)
 DIST_DIR ?= dist
+PUBLISH_BUILD ?= 1
+DEPLOY_MAKE = $(MAKE)
 BREW_FORMULA ?= ../homebrew-tap/Formula/tagit.rb
 define BREW_TEMPLATE
 class Tagit < Formula
@@ -50,6 +52,13 @@ lint:
 
 test:
 	go test --race ./...
+	$(MAKE) test-deploy
+
+test-deploy:
+	sh scripts/deploy_test.sh
+
+deploy:
+	sh scripts/deploy.sh "$(DEPLOY_MAKE)" "$(BREW_FORMULA)"
 
 sha256:
 	@set -eu; \
@@ -92,7 +101,10 @@ publish:
 		gh auth status --hostname github.com; \
 		tag_commit="$$(git rev-parse "refs/tags/$$version^{commit}")"; \
 		test "$$tag_commit" = "$$(git rev-parse HEAD)" || { printf 'Check out the commit tagged %s before publishing.\n' "$$version" >&2; exit 1; }; \
-		$(MAKE) release VERSION="$$version"; \
+		if test "$(PUBLISH_BUILD)" = 1; then $(MAKE) release VERSION="$$version"; fi; \
+		for asset in macos-arm64 macos-x86_64 linux-x86_64; do \
+			test -f "$(DIST_DIR)/tagit-$$asset.tar.gz"; \
+		done; \
 		stage="$$(mktemp -d)"; \
 		trap 'rm -rf "$$stage"' EXIT; \
 		trap 'exit 1' HUP INT TERM; \

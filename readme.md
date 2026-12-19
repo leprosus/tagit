@@ -142,3 +142,44 @@ order). Each block starts with `Tag`, listing the local tags pointing to that
 commit in name order, separated by commas, or `(none)` if it has no tags.
 Both commands include the selected tag's commit and exclude its later descendants.
 `changes` retains its newest-first order and uses the compact one-line output.
+
+
+## One-command patch release
+
+After editing the project, run:
+
+```sh
+make deploy
+```
+
+One-time setup: install `gh`, run `gh auth login`, and keep a clone
+of `leprosus/homebrew-tap` at `../homebrew-tap`. Both repositories need writable
+`origin` remotes and a checked-out branch. Commit or stash existing tap changes
+first. Override the formula location with `BREW_FORMULA` if needed.
+
+The command fetches remote tags, selects the greatest valid `vMAJOR.MINOR.PATCH`
+tag, and increments patch (`v0.7.5` becomes `v0.7.6`; with no version tags the
+first release is `v0.0.1`). It runs tests and the linter, automatically commits
+project changes as `Release v…`, creates the tag, builds the three distributions,
+pushes the project branch and tag, publishes the GitHub Release through `gh`,
+generates the Homebrew formula, commits it in the tap, and pushes the tap branch.
+Project changes include new files; review your working tree before running.
+Tracked and untracked files in `dist/` are excluded from the release commit.
+
+Release state and archives are stored under the Git directory in
+`tagit-deploy/`, so rebuilding does not modify tracked `dist/` files. On failure,
+fix the reported problem and run `make deploy` again: it resumes the same version
+and reuses the exact archives. Do not edit the source or tap during an unfinished
+release. The shell script uses standard macOS/Linux utilities and locks its
+state to prevent concurrent runs. After a successful deployment, the next invocation creates the next patch release.
+
+Users can then update with:
+
+```sh
+brew update
+brew upgrade leprosus/tap/tagit
+```
+
+The individual `make release VERSION=…`, `make publish VERSION=…`, and
+`make brew VERSION=…` targets remain available. The formula template is kept
+inside Makefile.
