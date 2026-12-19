@@ -34,10 +34,10 @@ Run it from a Git repository:
 ```sh
 tagit                 # no semantic tags yet: creates v0.0.1; otherwise increments patch
 tagit ver             # prints the executable's release version, or dev for local builds
-tagit history         # shows detailed history since the greatest local version tag
-tagit history v1.2.3  # shows detailed history since the specified local tag
-tagit changes         # lists commits since the greatest local version tag
-tagit changes v1.2.3  # lists commits since the specified local tag
+tagit history         # shows detailed history up to and including the greatest local version tag
+tagit history v1.2.3  # shows detailed history up to and including the specified local tag
+tagit changes         # lists the greatest local version tag's commit and its ancestors
+tagit changes v1.2.3  # lists the specified local tag's commit and its ancestors
 tagit latest          # prints the greatest local version tag
 tagit show v1.2.3     # shows the local tag's commit, commit date, and tag message
 tagit --help          # shows help successfully, from any directory
@@ -90,11 +90,12 @@ successful remote deletions are not rolled back. Run the command again after
 resolving the failure to complete deletion. If a remote has separate fetch and
 push URLs, only its push destinations are modified.
 
-`tagit changes [vMAJOR.MINOR.PATCH]` lists commits reachable from `HEAD` but
-not from the selected local tag, excluding the tagged commit itself. Without an
-argument it selects the greatest local SemVer tag, as `tagit latest` does; if
-none exist it lists the entire history reachable from `HEAD`. The selected tag
-may be on another branch: the same reachability rule applies.
+`tagit changes [vMAJOR.MINOR.PATCH]` lists the selected local tag's commit
+and all its ancestors, back to the root commit. Commits after that tag are not
+included. Without an argument it selects the greatest local SemVer tag, as
+`tagit latest` does; if none exist it lists the entire history reachable from
+`HEAD`. The selected tag may be on another branch: its ancestry is used
+regardless of the current branch.
 
 Each line contains Git's short commit hash, a colon, and the first line of
 its message, newest first (Git date order), for example:
@@ -104,7 +105,7 @@ dee943a: Ref: skeleton and code-design
 e5ec5ab: Ref: tagit [history|changes|show] output
 ```
 
-An empty range produces no output and succeeds. Invalid arguments, a missing
+Invalid arguments, a missing
 explicit tag, or a Git error produce exit status 1.
 The command only reads the local repository.
 
@@ -112,7 +113,7 @@ The command only reads the local repository.
 prints a separate block for each commit: full hash, author name and email,
 committer date in ISO 8601, and the first line of the commit message. Blocks are separated
 by a blank line. Lightweight and annotated tags select the same commit range;
-tag annotations are not commit messages. Empty ranges succeed without output.
+tag annotations are not commit messages. The tagged commit is included.
 
 Example output:
 
@@ -139,5 +140,5 @@ For `show`, this is the first line of the tagged commit message.
 `history` displays commits from oldest to newest (the reverse of Git date
 order). Each block starts with `Tag`, listing the local tags pointing to that
 commit in name order, separated by commas, or `(none)` if it has no tags.
-The starting tag's commit is still excluded from the selected range.
+Both commands include the selected tag's commit and exclude its later descendants.
 `changes` retains its newest-first order and uses the compact one-line output.

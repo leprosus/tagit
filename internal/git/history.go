@@ -138,7 +138,7 @@ func (g Git) historyRevision(ctx context.Context, tag string) (revision string, 
 			return "", NewTagNotFoundError(tag)
 		}
 
-		revision = "refs/tags/" + tag + "..HEAD"
+		revision = "refs/tags/" + tag + "^{commit}"
 	}
 
 	return revision, nil

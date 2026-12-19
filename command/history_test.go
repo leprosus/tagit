@@ -17,12 +17,14 @@ import (
 func TestHistoryDetailedOutput(t *testing.T) {
 	t.Parallel()
 	directory := command.Repository(t)
-	command.RunGit(
-		t,
-		directory,
-		"tag",
-		"v1.2.3",
+
+	initial, initialErr := git.New(directory).RunCommand(
+		t.Context(), "log", "-1", "--format=Tag: (none)%nCommit: %H%nAuthor: %an <%ae>%nDate: %cI%nMessage: %s",
 	)
+	if initialErr != nil {
+		t.Fatal(initialErr)
+	}
+
 	first := historyCommit(
 		t,
 		directory,
@@ -35,8 +37,10 @@ func TestHistoryDetailedOutput(t *testing.T) {
 		"Second change",
 		"2026-10-07T15:42:10+02:00",
 	)
-	want := "Tag: (none)\nCommit: " + first + "\nAuthor: Alice <alice@example.com>\nDate: 2026-10-07T14:18:03+02:00\n" +
-		"Message: First change\n\nTag: (none)\nCommit: " + second +
+	command.RunGit(t, directory, "tag", "v1.2.3")
+
+	want := initial + "\nTag: (none)\nCommit: " + first + "\nAuthor: Alice <alice@example.com>\nDate: 2026-10-07T14:18:03+02:00\n" +
+		"Message: First change\n\nTag: v1.2.3\nCommit: " + second +
 		"\nAuthor: Alice <alice@example.com>\nDate: 2026-10-07T15:42:10+02:00\nMessage: Second change\n"
 
 	before := repositoryTags(t, directory)
@@ -91,7 +95,7 @@ func TestHistoryAutomaticRange(t *testing.T) {
 		t,
 		directory,
 		nil,
-		nil,
+		[]string{"Older change", "initial"},
 	)
 	historyCommit(
 		t,
@@ -103,13 +107,13 @@ func TestHistoryAutomaticRange(t *testing.T) {
 		t,
 		directory,
 		nil,
-		[]string{"New change"},
+		[]string{"Older change", "initial"},
 	)
 	assertHistoryMessages(
 		t,
 		directory,
 		[]string{"v1.10.0"},
-		[]string{"New change"},
+		[]string{"Older change", "initial"},
 	)
 }
 
@@ -176,7 +180,7 @@ func TestHistoryOtherBranchAndMerge(t *testing.T) {
 		t,
 		directory,
 		nil,
-		[]string{"Work branch"},
+		[]string{"Release branch", "initial"},
 	)
 	command.RunGit(
 		t,
@@ -191,7 +195,7 @@ func TestHistoryOtherBranchAndMerge(t *testing.T) {
 		t,
 		directory,
 		[]string{"v2.0.0"},
-		[]string{"Merge release", "Work branch"},
+		[]string{"Release branch", "initial"},
 	)
 }
 
@@ -375,10 +379,10 @@ func TestHistoryMultipleTags(t *testing.T) {
 	err := command.History(
 		t.Context(),
 		git.New(directory),
-		[]string{"v0.0.0"},
+		[]string{"v1.2.3"},
 		&stdout,
 	)
-	if err != nil || !strings.HasPrefix(stdout.String(), "Tag: release, v1.2.3\nCommit: ") {
+	if err != nil || !strings.Contains(stdout.String(), "\n\nTag: release, v1.2.3\nCommit: ") {
 		t.Fatalf("error=%v output=%q", err, stdout.String())
 	}
 }
@@ -387,17 +391,17 @@ func TestCommitOutputIsConsistent(t *testing.T) {
 	t.Parallel()
 	directory := command.Repository(t)
 	command.RunGit(
-		t,
-		directory,
-		"tag",
-		"v0.0.0",
+		t, directory, "commit", "--amend", "--allow-empty",
+		"--author=Alice <alice@example.com>", "-m", "Subject\n\nCommit body excluded",
 	)
-	hash := historyCommit(
-		t,
-		directory,
-		"Subject\n\nCommit body excluded",
-		"2026-10-07T15:42:10+02:00",
-	)
+
+	metadata, metadataErr := git.New(directory).RunCommand(t.Context(), "log", "-1", "--format=%H%n%cI")
+	if metadataErr != nil {
+		t.Fatal(metadataErr)
+	}
+
+	hash, date, _ := strings.Cut(strings.TrimSpace(metadata), "\n")
+
 	command.RunGit(
 		t,
 		directory,
@@ -418,12 +422,12 @@ func TestCommitOutputIsConsistent(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	want := "Commit: " + hash + "\nAuthor: Alice <alice@example.com>\nDate: 2026-10-07T15:42:10+02:00\nMessage: Subject\n"
+	want := "Commit: " + hash + "\nAuthor: Alice <alice@example.com>\nDate: " + date + "\nMessage: Subject\n"
 
 	for _, args := range [][]string{
 		{"show", "v1.2.3"},
-		{"changes", "v0.0.0"},
-		{"history", "v0.0.0"},
+		{"changes", "v1.2.3"},
+		{"history", "v1.2.3"},
 	} {
 		var stdout, stderr bytes.Buffer
 

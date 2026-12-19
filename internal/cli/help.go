@@ -65,9 +65,10 @@ func commandHelp(name string) (message string) {
 	messages := map[string]string{
 		"history": "Usage: tagit history [vMAJOR.MINOR.PATCH]\n\n" +
 			"Shows tags, full commit hashes, authors, dates, and first message lines, oldest first.\n" +
-			"Uses the same range as changes: the specified tag, greatest version tag, or all HEAD history.\n",
+			"Shows the tagged commit and its ancestors, using the specified or greatest local version tag.\n" +
+			"Without version tags, shows all HEAD history.\n",
 		"changes": "Usage: tagit changes [vMAJOR.MINOR.PATCH]\n\n" +
-			"Lists short commit hashes and first message lines after the tag, newest first.\n" +
+			"Lists short commit hashes and first message lines from the tag back to the root, newest first.\nIncludes the tagged commit.\n" +
 			"Defaults to the greatest local version tag, or all HEAD history if none exist.\n",
 		"show": "Usage: tagit show vMAJOR.MINOR.PATCH\n\n" +
 			"Shows the local tag's commit, author, commit date, and first line of the commit message.\n",

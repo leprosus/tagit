@@ -21,8 +21,8 @@ func TestChangesRanges(t *testing.T) {
 		args []string
 		want []string
 	}{
-		{name: "explicit lightweight", tags: []string{"v1.2.3"}, args: []string{"v1.2.3"}, want: []string{"Second change", "First change"}},
-		{name: "greatest version", tags: []string{"v1.9.0", "v1.10.0"}, want: []string{"Second change"}},
+		{name: "explicit lightweight", tags: []string{"v1.2.3"}, args: []string{"v1.2.3"}, want: []string{"initial"}},
+		{name: "greatest version", tags: []string{"v1.9.0", "v1.10.0"}, want: []string{"First change", "initial"}},
 		{name: "entire history", want: []string{"Second change", "First change", "initial"}},
 		{name: "ignores invalid tags", tags: []string{"release"}, want: []string{"Second change", "First change", "initial"}},
 	}
@@ -76,7 +76,7 @@ func TestChangesRanges(t *testing.T) {
 	}
 }
 
-func TestChangesAnnotatedAndEmpty(t *testing.T) {
+func TestChangesAnnotatedTagIncludesRoot(t *testing.T) {
 	t.Parallel()
 	directory := command.Repository(t)
 	command.RunGit(
@@ -92,7 +92,7 @@ func TestChangesAnnotatedAndEmpty(t *testing.T) {
 		t,
 		directory,
 		nil,
-		nil,
+		[]string{"initial"},
 	)
 	command.RunGit(
 		t,
@@ -106,7 +106,7 @@ func TestChangesAnnotatedAndEmpty(t *testing.T) {
 		t,
 		directory,
 		[]string{"v0.0.0"},
-		[]string{"After annotated tag"},
+		[]string{"initial"},
 	)
 }
 
@@ -154,7 +154,7 @@ func TestChangesOtherBranch(t *testing.T) {
 		t,
 		directory,
 		nil,
-		[]string{"Work branch"},
+		[]string{"Release branch", "initial"},
 	)
 	command.RunGit(
 		t,
@@ -169,7 +169,7 @@ func TestChangesOtherBranch(t *testing.T) {
 		t,
 		directory,
 		[]string{"v2.0.0"},
-		[]string{"Merge release", "Work branch"},
+		[]string{"Release branch", "initial"},
 	)
 }
 
