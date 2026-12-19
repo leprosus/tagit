@@ -1,20 +1,38 @@
-.PHONY: lint test sha256 brew
+.PHONY: lint test sha256 release brew
 
+VERSION ?= $(shell git describe --tags --abbrev=0)
+DIST_DIR ?= dist
 BREW_FORMULA ?= ../homebrew-tap/Formula/tagit.rb
 define BREW_TEMPLATE
 class Tagit < Formula
   desc "To create and increment semantic Git tags"
   homepage "https://github.com/leprosus/tagit"
-  url "https://github.com/leprosus/tagit/archive/refs/tags/@VERSION@.tar.gz"
-  sha256 "@SHA256@"
+  version "@RELEASE_VERSION@"
   license "MIT"
 
-  depends_on "go" => :build
+  on_macos do
+    on_arm do
+      url "https://github.com/leprosus/tagit/releases/download/@VERSION@/tagit-macos-arm64.tar.gz"
+      sha256 "@MACOS_ARM64_SHA256@"
+    end
+    on_intel do
+      url "https://github.com/leprosus/tagit/releases/download/@VERSION@/tagit-macos-x86_64.tar.gz"
+      sha256 "@MACOS_AMD64_SHA256@"
+    end
+  end
+
+  on_linux do
+    on_intel do
+      url "https://github.com/leprosus/tagit/releases/download/@VERSION@/tagit-linux-x86_64.tar.gz"
+      sha256 "@LINUX_AMD64_SHA256@"
+    end
+  end
+
   depends_on "git"
+  depends_on arch: :x86_64 if OS.linux?
 
   def install
-    system "go", "build",
-      *std_go_args(ldflags: "-s -w -X github.com/leprosus/tagit/command.releaseVersion=v#{version}"), "."
+    bin.install "tagit"
   end
 
   test do
@@ -43,17 +61,56 @@ sha256:
 		checksum="$$(shasum -a 256 "$$archive")"; \
 		printf '%s\n' "$${checksum%% *}"
 
+release:
+	@set -eu; \
+		version="$(VERSION)"; \
+		printf '%s\n' "$$version" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$$'; \
+		stage="$$(mktemp -d)"; \
+		trap 'rm -rf "$$stage"' EXIT; \
+		trap 'exit 1' HUP INT TERM; \
+		for platform in darwin-arm64 darwin-amd64 linux-amd64; do \
+			case "$$platform" in \
+				darwin-arm64) asset=macos-arm64 ;; \
+				darwin-amd64) asset=macos-x86_64 ;; \
+				linux-amd64) asset=linux-x86_64 ;; \
+			esac; \
+			CGO_ENABLED=0 GOOS="$${platform%-*}" GOARCH="$${platform#*-}" \
+				go build -trimpath -ldflags "-s -w -X github.com/leprosus/tagit/command.releaseVersion=$$version" \
+				-o "$$stage/tagit" .; \
+			COPYFILE_DISABLE=1 tar -czf "$$stage/tagit-$$asset.tar.gz" -C "$$stage" tagit; \
+		done; \
+		mkdir -p "$(DIST_DIR)"; \
+		for archive in "$$stage"/*.tar.gz; do \
+			mv -f "$$archive" "$(DIST_DIR)/"; \
+		done
+
 brew:
 	@set -eu; \
-		version="$$(git describe --tags --abbrev=0)"; \
+		version="$(VERSION)"; \
 		printf '%s\n' "$$version" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$$'; \
-		test -f "$(BREW_FORMULA)"; \
-		checksum="$$( $(MAKE) sha256 )"; \
-		printf '%s\n' "$$checksum" | grep -Eq '^[0-9a-f]{64}$$'; \
-		formula_tmp="$$(mktemp "$(BREW_FORMULA).XXXXXX")"; \
-		trap 'rm -f "$$formula_tmp"' EXIT; \
+		test -d "$$(dirname "$(BREW_FORMULA)")"; \
+		stage="$$(mktemp -d)"; \
+		formula_tmp=; \
+		trap 'rm -rf "$$stage"; if test -n "$$formula_tmp"; then rm -f "$$formula_tmp"; fi' EXIT; \
 		trap 'exit 1' HUP INT TERM; \
-		cp -p "$(BREW_FORMULA)" "$$formula_tmp"; \
+		for asset in macos-arm64 macos-x86_64 linux-x86_64; do \
+			curl -fsSL -o "$$stage/$$asset.tar.gz" \
+				"https://github.com/leprosus/tagit/releases/download/$$version/tagit-$$asset.tar.gz"; \
+			checksum="$$(shasum -a 256 "$$stage/$$asset.tar.gz")"; \
+			checksum="$${checksum%% *}"; \
+			printf '%s\n' "$$checksum" | grep -Eq '^[0-9a-f]{64}$$'; \
+			printf '%s' "$$checksum" > "$$stage/$$asset.sha256"; \
+		done; \
+		formula_tmp="$$(mktemp "$(BREW_FORMULA).XXXXXX")"; \
+		if test -f "$(BREW_FORMULA)"; then \
+			cp -p "$(BREW_FORMULA)" "$$formula_tmp"; \
+		else \
+			chmod 644 "$$formula_tmp"; \
+		fi; \
 		printf '%s\n' "$$BREW_TEMPLATE" | \
-			sed -e "s|@VERSION@|$$version|g" -e "s|@SHA256@|$$checksum|g" > "$$formula_tmp"; \
+			sed -e "s|@VERSION@|$$version|g" \
+				-e "s|@RELEASE_VERSION@|$${version#v}|g" \
+				-e "s|@MACOS_ARM64_SHA256@|$$(cat "$$stage/macos-arm64.sha256")|g" \
+				-e "s|@MACOS_AMD64_SHA256@|$$(cat "$$stage/macos-x86_64.sha256")|g" \
+				-e "s|@LINUX_AMD64_SHA256@|$$(cat "$$stage/linux-x86_64.sha256")|g" > "$$formula_tmp"; \
 		mv -f "$$formula_tmp" "$(BREW_FORMULA)"
