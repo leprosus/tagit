@@ -1,4 +1,4 @@
-.PHONY: lint test sha256 release brew
+.PHONY: lint test sha256 release publish brew
 
 VERSION ?= $(shell git describe --tags --abbrev=0)
 DIST_DIR ?= dist
@@ -84,6 +84,39 @@ release:
 			mv -f "$$archive" "$(DIST_DIR)/"; \
 		done
 
+publish:
+	@set -eu; \
+		version="$(VERSION)"; \
+		printf '%s\n' "$$version" | grep -Eq '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$$'; \
+		command -v gh >/dev/null || { printf 'Install GitHub CLI with: brew install gh\n' >&2; exit 1; }; \
+		gh auth status --hostname github.com; \
+		tag_commit="$$(git rev-parse "refs/tags/$$version^{commit}")"; \
+		test "$$tag_commit" = "$$(git rev-parse HEAD)" || { printf 'Check out the commit tagged %s before publishing.\n' "$$version" >&2; exit 1; }; \
+		$(MAKE) release VERSION="$$version"; \
+		stage="$$(mktemp -d)"; \
+		trap 'rm -rf "$$stage"' EXIT; \
+		trap 'exit 1' HUP INT TERM; \
+		repo=leprosus/tagit; \
+		release_id="$$(gh api --hostname github.com --paginate "repos/$$repo/releases?per_page=100" \
+			--jq ".[] | select(.tag_name == \"$$version\") | .id")"; \
+		git push origin "refs/tags/$$version"; \
+		if test -z "$$release_id"; then \
+			gh release create "$$version" --repo "$$repo" --draft --verify-tag --title "$$version" --notes ''; \
+		fi; \
+		gh release view "$$version" --repo "$$repo" --json assets --jq '.assets[].name' > "$$stage/assets"; \
+		for asset in macos-arm64 macos-x86_64 linux-x86_64; do \
+			name="tagit-$$asset.tar.gz"; \
+			archive="$(DIST_DIR)/$$name"; \
+			if grep -Fxq "$$name" "$$stage/assets"; then \
+				gh release download "$$version" --repo "$$repo" --pattern "$$name" --dir "$$stage"; \
+				cmp -s "$$archive" "$$stage/$$name" || { printf 'Existing asset differs: %s. No files were overwritten.\n' "$$name" >&2; exit 1; }; \
+			else \
+				gh release upload "$$version" "$$archive" --repo "$$repo"; \
+			fi; \
+		done; \
+		gh release edit "$$version" --repo "$$repo" --draft=false; \
+		printf 'Published %s. Generate the formula with: make brew VERSION=%s\n' "$$version" "$$version"
+
 brew:
 	@set -eu; \
 		version="$(VERSION)"; \
@@ -94,8 +127,14 @@ brew:
 		trap 'rm -rf "$$stage"; if test -n "$$formula_tmp"; then rm -f "$$formula_tmp"; fi' EXIT; \
 		trap 'exit 1' HUP INT TERM; \
 		for asset in macos-arm64 macos-x86_64 linux-x86_64; do \
-			curl -fsSL -o "$$stage/$$asset.tar.gz" \
-				"https://github.com/leprosus/tagit/releases/download/$$version/tagit-$$asset.tar.gz"; \
+			url="https://github.com/leprosus/tagit/releases/download/$$version/tagit-$$asset.tar.gz"; \
+			if curl -fsSL -o "$$stage/$$asset.tar.gz" "$$url"; then \
+				:; \
+			else \
+				printf 'Cannot download release archive: %s\n' "$$url" >&2; \
+				printf 'Publish the release archives with make publish VERSION=%s before running make brew.\n' "$$version" >&2; \
+				exit 1; \
+			fi; \
 			checksum="$$(shasum -a 256 "$$stage/$$asset.tar.gz")"; \
 			checksum="$${checksum%% *}"; \
 			printf '%s\n' "$$checksum" | grep -Eq '^[0-9a-f]{64}$$'; \
