@@ -109,7 +109,7 @@ Invalid arguments, a missing
 explicit tag, or a Git error produce exit status 1.
 The command only reads the local repository.
 
-`tagit history [vMAJOR.MINOR.PATCH]` selects the same range as `changes`, but displays commits oldest first with local tags. It
+`tagit history [vMAJOR.MINOR.PATCH]` selects the same range as `changes`, but displays commits newest first with local tags. It
 prints a separate block for each commit: full hash, author name and email,
 committer date in ISO 8601, and the first line of the commit message. Blocks are separated
 by a blank line. Lightweight and annotated tags select the same commit range;
@@ -118,17 +118,17 @@ tag annotations are not commit messages. The tagged commit is included.
 Example output:
 
 ```text
-Tag: (none)
-Commit: 123456789abcdef0123456789abcdef012345678
-Author: Ivan Petrov <ivan@example.com>
-Date: 2026-10-07T14:18:03+02:00
-Message: Fix tag validation
-
 Tag: v1.2.4
 Commit: 9f8e7d6c5b4a32100123456789abcdef01234567
 Author: Ivan Petrov <ivan@example.com>
 Date: 2026-10-07T15:42:10+02:00
 Message: Add changes command
+
+Tag: (none)
+Commit: 123456789abcdef0123456789abcdef012345678
+Author: Ivan Petrov <ivan@example.com>
+Date: 2026-10-07T14:18:03+02:00
+Message: Fix tag validation
 ```
 
 `show` displays the commit author and the commit message, regardless of tag type.
@@ -137,8 +137,7 @@ Message: Add changes command
 `Message`. Each message is displayed on one line; subsequent lines are omitted.
 For `show`, this is the first line of the tagged commit message.
 
-`history` displays commits from oldest to newest (the reverse of Git date
-order). Each block starts with `Tag`, listing the local tags pointing to that
+`history` displays commits from newest to oldest in Git date order. Each block starts with `Tag`, listing the local tags pointing to that
 commit in name order, separated by commas, or `(none)` if it has no tags.
 Both commands include the selected tag's commit and exclude its later descendants.
 `changes` retains its newest-first order and uses the compact one-line output.

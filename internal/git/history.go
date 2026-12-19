@@ -2,7 +2,6 @@ package git
 
 import (
 	"context"
-	"slices"
 	"strings"
 )
 
@@ -18,8 +17,6 @@ func (g Git) GetHistory(ctx context.Context, tag string) (commits CommitInfoList
 	if err != nil {
 		return nil, err
 	}
-
-	slices.Reverse(commits)
 
 	for i := range commits {
 		commits[i].Tag = "(none)"

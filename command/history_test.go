@@ -5,7 +5,6 @@ import (
 	"errors"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"testing"
 
@@ -39,9 +38,10 @@ func TestHistoryDetailedOutput(t *testing.T) {
 	)
 	command.RunGit(t, directory, "tag", "v1.2.3")
 
-	want := initial + "\nTag: (none)\nCommit: " + first + "\nAuthor: Alice <alice@example.com>\nDate: 2026-10-07T14:18:03+02:00\n" +
-		"Message: First change\n\nTag: v1.2.3\nCommit: " + second +
-		"\nAuthor: Alice <alice@example.com>\nDate: 2026-10-07T15:42:10+02:00\nMessage: Second change\n"
+	want := "Tag: v1.2.3\nCommit: " + second +
+		"\nAuthor: Alice <alice@example.com>\nDate: 2026-10-07T15:42:10+02:00\nMessage: Second change\n\n" +
+		"Tag: (none)\nCommit: " + first + "\nAuthor: Alice <alice@example.com>\nDate: 2026-10-07T14:18:03+02:00\n" +
+		"Message: First change\n\n" + initial
 
 	before := repositoryTags(t, directory)
 
@@ -330,10 +330,7 @@ func assertHistoryMessages(t *testing.T, directory string, args, want []string) 
 		t.Fatalf("output=%q want=%q", output, want)
 	}
 
-	expected := slices.Clone(want)
-	slices.Reverse(expected)
-
-	for _, message := range expected {
+	for _, message := range want {
 		_, rest, found := strings.Cut(output, "Message: "+message+"\n")
 		if !found {
 			t.Fatalf("missing or unordered message %q in %q", message, output)
@@ -382,7 +379,7 @@ func TestHistoryMultipleTags(t *testing.T) {
 		[]string{"v1.2.3"},
 		&stdout,
 	)
-	if err != nil || !strings.Contains(stdout.String(), "\n\nTag: release, v1.2.3\nCommit: ") {
+	if err != nil || !strings.HasPrefix(stdout.String(), "Tag: release, v1.2.3\nCommit: ") {
 		t.Fatalf("error=%v output=%q", err, stdout.String())
 	}
 }
